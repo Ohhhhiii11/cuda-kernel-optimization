@@ -1,35 +1,16 @@
 // Linear forward: output[b, o] = sum_i input[b, i] * weight[o, i] + bias[o]
 //
-//   input  (batch_size, input_size)   row-major
-//   weight (output_size, input_size)  row-major, as in torch.nn.Linear
-//   bias   (output_size)
-//   output (batch_size, output_size)  row-major
+// input  (batch_size, input_size)   row-major
+// weight (output_size, input_size)  row-major
+// bias   (output_size)
+// output (batch_size, output_size)  row-major
 //
-// This is the naive kernel from Project 1. It is correct but slow. Make it as
-// fast as you can: you may change the kernel, add kernels and helper
-// functions, and change how linear_forward launches them. Keep the signature
-// of linear_forward: bindings.cpp and benchmark.py call it.
-//
-// Rules: FP32 arithmetic on CUDA cores only. No cuBLAS, cuDNN, CUTLASS,
-// tensor cores (wmma/mma), TF32, or PyTorch math (torch::matmul, at::addmm, ...).
-
-// Linear forward using shared-memory tiled FP32 GEMM
-// output[b,o] = sum_i input[b,i] * weight[o,i] + bias[o]
-
-// Linear forward - register blocked shared-memory GEMM
-// FP32 CUDA cores only
-
-// Linear forward - coalesced weight loads + register blocking
-// FP32 CUDA cores only
-
-// Linear forward V9
-// Double-buffered shared memory + 8x4 register blocking
-// FP32 CUDA cores only
-
-// Linear forward V10
-// Double-buffered shared memory + 8x4 register blocking
-// Padded shared memory to reduce bank conflicts
-// FP32 CUDA cores only
+// Optimized FP32 CUDA implementation using:
+// - Shared-memory tiling
+// - Register blocking
+// - Coalesced weight loading
+// - Double-buffered shared memory
+// - Shared-memory padding to reduce bank conflicts
 
 #include <torch/extension.h>
 #include <cuda_runtime.h>
@@ -40,7 +21,7 @@
 #define TM 8
 #define TN 4
 
-__global__ void linear_forward_v10(
+__global__ void linear_forward_kernel(
     const float* __restrict__ input,
     const float* __restrict__ weight,
     const float* __restrict__ bias,
@@ -267,7 +248,7 @@ torch::Tensor linear_forward(
         (N + BN - 1) / BN,
         (M + BM - 1) / BM);
 
-    linear_forward_v10<<<grid, block>>>(
+    linear_forward_kernel<<<grid, block>>>(
         input_contig.data_ptr<float>(),
         weight_contig.data_ptr<float>(),
         bias_contig.data_ptr<float>(),
